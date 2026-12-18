@@ -19,6 +19,7 @@ from src.calendar_int.google_calendar import get_calendar_client
 
 OWNER_EMAIL = "hazemalyassien06@gmail.com"
 CALENDARS = {
+    "ahmed": "د. أحمد سمير",
     "sara": "د. سارة محمود",
     "khaled": "د. خالد عادل",
     "manager": "مدير العيادة - كل الدكاترة",

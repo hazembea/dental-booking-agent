@@ -20,7 +20,11 @@ async def doctor_calendars() -> dict[str, str]:
     await init_db()
     factory = get_session_factory()
     async with factory() as session:
-        rows = (await session.execute(select(Doctor).where(Doctor.is_active.is_(True)))).scalars().all()
+        rows = (
+            (await session.execute(select(Doctor).where(Doctor.is_active.is_(True))))
+            .scalars()
+            .all()
+        )
     return {d.name_ar: d.google_calendar_id or "" for d in rows}
 
 

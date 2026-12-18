@@ -29,7 +29,11 @@ def main() -> int:
         for ln in tail:
             print("   ", ln)
     print()
-    print("CLEAN — no conflicts, no tracebacks" if issues == 0 else f"ISSUES: {problems if issues else 0}")
+    print(
+        "CLEAN — no conflicts, no tracebacks"
+        if issues == 0
+        else f"ISSUES: {problems if issues else 0}"
+    )
     return 0 if issues == 0 else 1
 
 

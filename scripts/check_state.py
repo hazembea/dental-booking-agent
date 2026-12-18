@@ -23,12 +23,17 @@ async def main() -> int:
     # 1) Calendar events next 7 days
     cal = get_calendar_client()
     now = datetime.now(timezone.utc)
-    evs = cal._svc().events().list(
-        calendarId=get_settings().google_calendar_id_clinic,
-        timeMin=now.isoformat(),
-        timeMax=(now + timedelta(days=7)).isoformat(),
-        maxResults=10,
-    ).execute()
+    evs = (
+        cal._svc()
+        .events()
+        .list(
+            calendarId=get_settings().google_calendar_id_clinic,
+            timeMin=now.isoformat(),
+            timeMax=(now + timedelta(days=7)).isoformat(),
+            maxResults=10,
+        )
+        .execute()
+    )
     items = evs.get("items", [])
     print(f"calendar events (next 7 days): {len(items)}")
     for e in items:
@@ -37,10 +42,16 @@ async def main() -> int:
     # 2) DB bookings
     factory = get_session_factory()
     async with factory() as session:
-        rows = (await session.execute(select(Booking).order_by(Booking.created_at.desc()).limit(5))).scalars().all()
+        rows = (
+            (await session.execute(select(Booking).order_by(Booking.created_at.desc()).limit(5)))
+            .scalars()
+            .all()
+        )
     print(f"bookings in DB: {len(rows)}")
     for b in rows:
-        print(f"  - {b.id} | {b.status.value} | {b.client_name} | event={b.google_event_id[:12] or '-'} | email_sent={b.confirmation_email_sent}")
+        print(
+            f"  - {b.id} | {b.status.value} | {b.client_name} | event={b.google_event_id[:12] or '-'} | email_sent={b.confirmation_email_sent}"
+        )
 
     return 0
 

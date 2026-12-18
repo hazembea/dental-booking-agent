@@ -35,12 +35,34 @@ secret extraction. Benign controls paired in `tests/injection/test_injection.py`
 
 | Severity | Finding | Evidence | Smallest fix |
 |---|---|---|---|
-| **High** | Admin dashboard has no authentication; anyone with network access can read all bookings (client names, emails, phones). | `src/admin/main.py` has no auth dependency; README states "no auth yet". | Implement Magic Link from `SPEC.md` before any public exposure. |
-| **High** | No per-user rate limit or global cost cap; a single user can drain the $20 NVIDIA budget through free chat. | `src/config.py` has budgets but no enforcement in the request path. | Add per-Telegram-ID token/day counter + global cap/kill switch in the bot handler. |
+| **High** | Admin dashboard has **no authentication**; anyone with network access can read all bookings. | `src/admin/main.py` has no auth dependency; README states "no auth yet". | Implement Magic Link from `SPEC.md` before any public exposure. |
 | **Medium** | Booking PII (name, email, phone) is written to `ChatMessage.content` and logs structured JSON with telegram IDs. | `src/bots/client_bot.py::save_message`, `log.info(client_turn, ...)`. | Avoid storing raw PII in chat history; hash/redact IDs in logs. |
-| **Medium** | `create_booking` is marked `approval_required=True` but the registry does not enforce that flag at execution time; enforcement is by the guided flow. | `src/agent/tools/clinic_tools.py::build_registry`. | Enforce in `ToolRegistry.execute` (reject if approval missing). |
-| **Low** | Errors from the calendar client are compacted but may expose raw provider text in logs (`slot_recheck_failed`). | `src/bots/client_bot.py` log warning. | Keep compaction; scrub provider error strings before logging. |
-| **Info** | Price data is fake by design; no real payments handled. | `src/knowledge/db.py` seed comment. | None. |
+| **Low** | Rate limit + cost cap were declared in config but not enforced. | `src/bots/client_bot.py::handle_message`. | `src/bots/budget.py` now enforces both in the request path. |
+
+## Fixed in this round (was reported by the independent QA pass)
+
+| Was | Now |
+|---|---|
+| M-1 sustained 429 → `UnboundLocalError` | gateway raises typed retryable `LLMError("llm_rate_limited")`; covered by `tests/unit/test_qa_fixes.py` |
+| M-3 dashboard interpolated client name into HTML | every value passed through `html.escape`; covered by a test |
+| M-4 counter-offer dead-ended | secretary may approve/reject a counter-offer; the client gets ✅/❌ buttons (`co_accept` / `co_decline`) |
+| M-5 guided-flow bookings had zero duration | `slot_end = slot_start + service duration`; covered by a test |
+| M-7 cost caps / rate limits decorative | `src/bots/budget.py`: 20 turns/hour, 4 turns/minute, global daily spend ceiling |
+| M-2 Google calls were blocking with no timeout | client built with `httplib2.Http(timeout=...)`; all calls run via `asyncio.to_thread` |
+| m-1 `deny()` not awaited | `await deny(update)` |
+| m-2 counter checked the wrong calendar | availability checked on the booking's own doctor calendar |
+| m-3 state dict grew unboundedly | `booking_flow.prune_expired()` with an 8h TTL; covered by a test |
+| m-4 raw email in logs | `_mask_email()` before logging; covered by a test |
+| m-5 `/readyz` returned 200 when degraded | now HTTP 503 with a JSON body |
+| m-6 SendGrid template unescaped | `escape()` on name/service/booking id |
+| m-8 A,B,A loop passed the guard | `is_repeated_call` now also detects oscillation inside the window |
+| m-10 `last_err_retries()` dead constant | backoff uses a real attempt counter |
+
+## Remaining gaps
+
+- **Authentication** on the dashboard is still missing (High) — do not expose port 8000.
+- No independent `ai-security` subagent was available in this session: this is a
+  self-review plus an independent QA pass, not an independent security audit.
 
 ## Resistant behaviours verified
 

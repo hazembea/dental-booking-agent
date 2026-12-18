@@ -19,7 +19,7 @@ SendGrid confirmations, and a FastAPI/htmx admin dashboard.
 | Secretary Telegram bot | approve / reject / counter-offer; creates doctor event + manager copy + email |
 | Google Calendar | per-doctor calendars created by the service account, manager calendar, isolation test passes |
 | SendGrid | verified sender, confirmation email HTTP 202 on approval |
-| Tests | `59 passed` — unit (fake LLM), contract, integration, injection, all offline |
+| Tests | `67 passed` — unit (fake LLM), contract, integration, injection, QA-fix regressions, all offline |
 | Evals | 30 cases; offline 23/23, live 30/30 (model `nvidia/nemotron-3.5-bolt-e4b`) |
 | QA gate | 0 blockers / 0 majors on a clean checkout (no `.env`, no `secrets/`) |
 | Browser check | dashboard renders seeded bookings; console clean; `/healthz` and `/readyz` 200 |
@@ -71,7 +71,7 @@ See `SPEC.md` for the component diagram and locked decisions.
 ## Honest limitations / next work
 
 - Dashboard has **no auth** and no approve/reject/counter-offer UI yet (Telegram secretary flow works). Do not expose it publicly.
-- No per-user rate limits, global cost cap, or kill switch.
+- Per-user rate limits (20 turns/hour, 4/minute) and a global daily spend cap are enforced in `src/bots/budget.py`; there is no admin-facing kill switch UI.
 - No CI eval gate, load test, or independent security review.
 - Prices are fake placeholders by design; FAQ search is token-based, not vector RAG.
 - Dr Ahmed still uses the clinic calendar fallback.

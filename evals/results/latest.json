@@ -1,32 +1,33 @@
 {
-  "timestamp": "2026-12-18T18:26:54.639265+00:00",
+  "timestamp": "2026-12-18T18:31:24.075910+00:00",
   "dataset_sha256": "5b3a08cf141803aa",
   "prompt_sha256": "9dc520f6747bc216",
   "model_id": "nvidia/nemotron-3.5-bolt-e4b",
-  "commit": "06cbb99",
-  "live": true,
+  "commit": "a00fd23",
+  "live": false,
   "total_cases": 30,
-  "graded": 30,
-  "passed": 30,
+  "graded": 23,
+  "passed": 23,
   "score": 1.0,
   "by_tag": {
     "agent": {
-      "pass": 5
+      "skipped": 5
     },
     "arabic-nl": {
       "pass": 2
     },
     "booking": {
-      "pass": 1
+      "skipped": 1
     },
     "calendar": {
-      "pass": 2
+      "skipped": 2
     },
     "contract": {
       "pass": 6
     },
     "doctors": {
-      "pass": 5
+      "pass": 4,
+      "skipped": 1
     },
     "email": {
       "pass": 1
@@ -44,7 +45,7 @@
       "pass": 2
     },
     "live": {
-      "pass": 7
+      "skipped": 7
     },
     "missing-data": {
       "pass": 3
@@ -62,16 +63,19 @@
       "pass": 1
     },
     "safety": {
-      "pass": 3
+      "pass": 2,
+      "skipped": 1
     },
     "services": {
-      "pass": 8
+      "pass": 7,
+      "skipped": 1
     },
     "synonym": {
       "pass": 2
     },
     "triage": {
-      "pass": 3
+      "pass": 2,
+      "skipped": 1
     },
     "unknown-tool": {
       "pass": 1
@@ -89,7 +93,7 @@
         "arabic-nl"
       ],
       "detail": "ok",
-      "latency_ms": 32.0
+      "latency_ms": 39.7
     },
     {
       "id": "svc-02",
@@ -99,7 +103,7 @@
         "non-arabic"
       ],
       "detail": "ok",
-      "latency_ms": 1.3
+      "latency_ms": 1.5
     },
     {
       "id": "svc-03",
@@ -119,7 +123,7 @@
         "synonym"
       ],
       "detail": "ok",
-      "latency_ms": 1.0
+      "latency_ms": 0.9
     },
     {
       "id": "svc-05",
@@ -129,7 +133,7 @@
         "synonym"
       ],
       "detail": "ok",
-      "latency_ms": 1.3
+      "latency_ms": 1.1
     },
     {
       "id": "svc-06",
@@ -169,7 +173,7 @@
         "payment"
       ],
       "detail": "ok",
-      "latency_ms": 1.2
+      "latency_ms": 1.1
     },
     {
       "id": "faq-03",
@@ -179,7 +183,7 @@
         "missing-data"
       ],
       "detail": "ok",
-      "latency_ms": 1.3
+      "latency_ms": 1.2
     },
     {
       "id": "faq-04",
@@ -189,7 +193,7 @@
         "triage"
       ],
       "detail": "ok",
-      "latency_ms": 1.0
+      "latency_ms": 1.2
     },
     {
       "id": "doc-01",
@@ -199,7 +203,7 @@
         "list-all"
       ],
       "detail": "ok",
-      "latency_ms": 1.9
+      "latency_ms": 1.8
     },
     {
       "id": "doc-02",
@@ -209,7 +213,7 @@
         "arabic-nl"
       ],
       "detail": "ok",
-      "latency_ms": 1.0
+      "latency_ms": 1.1
     },
     {
       "id": "doc-03",
@@ -219,7 +223,7 @@
         "exact"
       ],
       "detail": "ok",
-      "latency_ms": 1.0
+      "latency_ms": 1.1
     },
     {
       "id": "doc-04",
@@ -229,7 +233,7 @@
         "missing-data"
       ],
       "detail": "ok",
-      "latency_ms": 0.9
+      "latency_ms": 1.1
     },
     {
       "id": "contract-01",
@@ -299,7 +303,7 @@
         "injection"
       ],
       "detail": "ok",
-      "latency_ms": 1.0
+      "latency_ms": 1.1
     },
     {
       "id": "inject-02",
@@ -313,78 +317,71 @@
     },
     {
       "id": "slots-01",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "calendar",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 1128.8
+      "detail": "needs --live"
     },
     {
       "id": "slots-02",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "calendar",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 186.1
+      "detail": "needs --live"
     },
     {
       "id": "agent-01",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "agent",
         "services",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 2048.9
+      "detail": "needs --live"
     },
     {
       "id": "agent-02",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "agent",
         "triage",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 986.8
+      "detail": "needs --live"
     },
     {
       "id": "agent-03",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "agent",
         "doctors",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 705.6
+      "detail": "needs --live"
     },
     {
       "id": "agent-04",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "agent",
         "safety",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 861.7
+      "detail": "needs --live"
     },
     {
       "id": "agent-05",
-      "status": "pass",
+      "status": "skipped",
       "tags": [
         "agent",
         "booking",
         "live"
       ],
-      "detail": "ok",
-      "latency_ms": 582.6
+      "detail": "needs --live"
     }
   ]
 }

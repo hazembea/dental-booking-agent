@@ -1,0 +1,29 @@
+# Secrets
+.env
+secrets/
+*.key
+google-sa.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Runtime logs
+logs/
+
+# Data
+data/*.db
+data/*.sqlite*
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

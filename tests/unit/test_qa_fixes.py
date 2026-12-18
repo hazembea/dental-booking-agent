@@ -166,3 +166,48 @@ def test_mask_email():
     assert "patient@example.com" not in masked
     assert masked.startswith("p***@")
     assert _mask_email("nogoodemail") == "***"
+
+
+# ---------------------------------------------------------------------------
+# M-2 regression: calendar calls must be bounded and must not break the client
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_calendar_async_wrappers_are_bounded(monkeypatch):
+    """A slow Google call must raise TimeoutError to the caller, not hang the bot."""
+    import asyncio
+
+    from src.calendar_int import google_calendar as cal
+
+    monkeypatch.setattr(cal, "CALENDAR_TIMEOUT_S", 0.05)
+    client = cal.GoogleCalendarClient()
+
+    def slow(*a, **k):
+        import time
+
+        time.sleep(0.3)
+        return [cal.Slot(datetime.now())]
+
+    monkeypatch.setattr(client, "get_available_slots", slow)
+    with pytest.raises(asyncio.TimeoutError):
+        await client.aget_available_slots()
+
+
+def test_calendar_client_does_not_pass_http_with_credentials():
+    """googleapiclient raises 'Arguments http and credentials are mutually exclusive'.
+
+    The earlier fix attempt passed both and broke every calendar call.
+    This guard keeps the transport configuration valid.
+    """
+    import inspect
+
+    from src.calendar_int.google_calendar import GoogleCalendarClient
+
+    src = inspect.getsource(GoogleCalendarClient._svc)
+    assert "credentials=creds" in src
+    assert "http=" not in src
+    # the timeout must still be enforced
+    from src.calendar_int import google_calendar as cal
+
+    assert cal.CALENDAR_TIMEOUT_S > 0

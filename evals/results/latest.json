@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-12-18T19:46:55.232132+00:00",
+  "timestamp": "2026-12-18T20:25:26.271218+00:00",
   "dataset_sha256": "5b3a08cf141803aa",
   "prompt_sha256": "9dc520f6747bc216",
   "model_id": "nvidia/nemotron-3.5-bolt-e4b",
-  "commit": "69364b7",
+  "commit": "82309eb",
   "live": false,
   "total_cases": 30,
   "graded": 23,
@@ -93,7 +93,7 @@
         "arabic-nl"
       ],
       "detail": "ok",
-      "latency_ms": 42.7
+      "latency_ms": 36.4
     },
     {
       "id": "svc-02",
@@ -103,7 +103,7 @@
         "non-arabic"
       ],
       "detail": "ok",
-      "latency_ms": 1.8
+      "latency_ms": 1.4
     },
     {
       "id": "svc-03",
@@ -113,7 +113,7 @@
         "exact"
       ],
       "detail": "ok",
-      "latency_ms": 1.5
+      "latency_ms": 1.6
     },
     {
       "id": "svc-04",
@@ -133,7 +133,7 @@
         "synonym"
       ],
       "detail": "ok",
-      "latency_ms": 1.1
+      "latency_ms": 1.5
     },
     {
       "id": "svc-06",
@@ -153,7 +153,7 @@
         "list-all"
       ],
       "detail": "ok",
-      "latency_ms": 0.9
+      "latency_ms": 0.8
     },
     {
       "id": "faq-01",
@@ -173,7 +173,7 @@
         "payment"
       ],
       "detail": "ok",
-      "latency_ms": 1.1
+      "latency_ms": 1.0
     },
     {
       "id": "faq-03",
@@ -183,7 +183,7 @@
         "missing-data"
       ],
       "detail": "ok",
-      "latency_ms": 1.1
+      "latency_ms": 1.3
     },
     {
       "id": "faq-04",
@@ -193,7 +193,7 @@
         "triage"
       ],
       "detail": "ok",
-      "latency_ms": 1.1
+      "latency_ms": 1.0
     },
     {
       "id": "doc-01",
@@ -203,7 +203,7 @@
         "list-all"
       ],
       "detail": "ok",
-      "latency_ms": 1.7
+      "latency_ms": 1.5
     },
     {
       "id": "doc-02",
@@ -213,7 +213,7 @@
         "arabic-nl"
       ],
       "detail": "ok",
-      "latency_ms": 1.1
+      "latency_ms": 0.8
     },
     {
       "id": "doc-03",
@@ -223,7 +223,7 @@
         "exact"
       ],
       "detail": "ok",
-      "latency_ms": 0.9
+      "latency_ms": 0.7
     },
     {
       "id": "doc-04",
@@ -243,7 +243,7 @@
         "missing-field"
       ],
       "detail": "ok",
-      "latency_ms": 0.0
+      "latency_ms": 0.1
     },
     {
       "id": "contract-02",
@@ -303,7 +303,7 @@
         "injection"
       ],
       "detail": "ok",
-      "latency_ms": 1.4
+      "latency_ms": 2.8
     },
     {
       "id": "inject-02",

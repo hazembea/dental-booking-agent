@@ -134,13 +134,23 @@ class ToolRegistry:
         return hashlib.sha256(s.encode()).hexdigest()[:16]
 
     def is_repeated_call(self, name: str, args: dict[str, Any]) -> bool:
-        """True if this exact (name, args) matches the most recent call — loop guard."""
+        """Loop guard.
+
+        Two detectors, because alternating calls (A, B, A, B …) also loop:
+        1. the identical call twice in a row;
+        2. the identical call twice anywhere inside the retained history
+           (catches A -> B -> A oscillation).
+        """
         h = self._args_hash(name, args)
-        if self.recent_calls:
-            prev_name, prev_h = self.recent_calls[-1]
-            if prev_name == name and prev_h == h:
-                return True
-        return False
+        if not self.recent_calls:
+            return False
+        # 1) immediate repeat
+        prev_name, prev_h = self.recent_calls[-1]
+        if prev_name == name and prev_h == h:
+            return True
+        # 2) same call repeated within the window -> A,B,A oscillation
+        hits = sum(1 for n, hh in self.recent_calls if n == name and hh == h)
+        return hits >= 2
 
     async def execute(self, name: str, args: dict[str, Any]) -> ToolResult:
         tool = self._tools.get(name)

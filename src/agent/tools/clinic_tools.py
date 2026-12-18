@@ -230,7 +230,7 @@ async def get_available_slots(doctor_id: str, days_ahead: int = 5) -> ToolResult
         try:
             from src.calendar_int.google_calendar import get_calendar_client
 
-            slots = get_calendar_client().get_available_slots(
+            slots = await get_calendar_client().aget_available_slots(
                 days_ahead=min(max(days_ahead, 1), 14),
                 max_slots=10,
                 calendar_id=doc.google_calendar_id,
@@ -297,7 +297,7 @@ async def create_booking(
         try:
             from src.calendar_int.google_calendar import get_calendar_client
 
-            if not get_calendar_client().is_slot_available(
+            if not await get_calendar_client().ais_slot_available(
                 start, calendar_id=doc.google_calendar_id
             ):
                 return ToolResult(

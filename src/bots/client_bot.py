@@ -8,7 +8,7 @@ my bookings.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import structlog
 from telegram import (
@@ -37,9 +37,10 @@ from src.bots.booking_flow import (
     valid_email,
     valid_phone,
 )
+from src.bots.budget import get_budget
 from src.config import get_settings
 from src.knowledge.db import get_session_factory, init_db, seed_fake_data
-from src.knowledge.models import Booking, BookingStatus, ChatMessage
+from src.knowledge.models import Booking, BookingStatus, ChatMessage, Service
 
 log = structlog.get_logger()
 
@@ -114,10 +115,12 @@ async def save_message(telegram_id: int, role: str, content: str, booking_id: st
         await session.commit()
 
 
-async def notify_secretary(booking: Booking, service_name: str) -> None:
+async def notify_secretary(
+    booking: Booking, service_name: str, text_override: str | None = None
+) -> None:
     """Push a pending-booking notification to the secretary bot chats."""
     s = get_settings()
-    text = (
+    text = text_override or (
         "🔔 طلب حجز جديد\n\n"
         f"🆔 {booking.id}\n"
         f"👤 {booking.client_name}\n"
@@ -152,6 +155,19 @@ async def notify_secretary(booking: Booking, service_name: str) -> None:
 async def create_pending_booking(st: BookingState, tg_id: int) -> Booking:
     factory = get_session_factory()
     async with factory() as session:
+        start = datetime.fromisoformat(st.slot_start)
+        # duration from the chosen service, never a zero-length appointment
+        duration = get_settings().booking_slot_minutes
+        if st.service_id:
+            from sqlalchemy import select
+
+            svc = (
+                await session.execute(
+                    select(Service).where(Service.id == st.service_id)
+                )
+            ).scalar_one_or_none()
+            if svc and svc.duration_minutes:
+                duration = svc.duration_minutes
         b = Booking(
             status=BookingStatus.PENDING_SECRETARY,
             client_telegram_id=tg_id,
@@ -160,14 +176,52 @@ async def create_pending_booking(st: BookingState, tg_id: int) -> Booking:
             client_phone=st.client_phone,
             doctor_id=st.doctor_id,
             service_id=st.service_id,
-            slot_start=datetime.fromisoformat(st.slot_start),
-            slot_end=datetime.fromisoformat(st.slot_start),
+            slot_start=start,
+            slot_end=start + timedelta(minutes=duration),
             notes="",
         )
         session.add(b)
         await session.commit()
         await session.refresh(b)
         return b
+
+
+async def respond_to_counter(booking_id: str, tg_id: int, accept: bool) -> tuple[bool, str]:
+    """Client answers a secretary counter-offer.
+
+    accept  → booking returns to pending so the secretary can confirm it.
+    decline → booking is cancelled and the secretary is notified.
+    """
+    from sqlalchemy import select
+
+    factory = get_session_factory()
+    async with factory() as session:
+        b = (
+            await session.execute(select(Booking).where(Booking.id == booking_id))
+        ).scalar_one_or_none()
+        if not b:
+            return False, "الطلب غير موجود."
+        if b.client_telegram_id != tg_id:
+            return False, "لا يمكنك الرد على طلب غيرك."
+        if b.status != BookingStatus.COUNTER_OFFERED:
+            return False, "هذا الطلب ما عادش في حالة انتظار ردك."
+        if accept:
+            b.status = BookingStatus.PENDING_SECRETARY
+            b.secretary_note = (b.secretary_note or "") + f" client_accepted:{b.slot_start.isoformat()}"
+        else:
+            b.status = BookingStatus.CANCELLED
+            b.secretary_note = (b.secretary_note or "") + " client_declined"
+        await session.commit()
+        when = b.slot_start.strftime("%Y-%m-%d %H:%M")
+    if accept:
+        await notify_secretary(
+            b, "", text_override=f"✅ العميل وافق على الوقت البديل\n🆔 {b.id}\n🕐 {when}"
+        )
+        return True, f"تمام ✅ {when} — رجعنا للسكرتيرة للتأكيد النهائي."
+    await notify_secretary(
+        b, "", text_override=f"❌ العميل رفض الوقت البديل\n🆔 {b.id}\n🕐 {when}"
+    )
+    return True, f"تم إلغاء الطلب {b.id}. اضغط «📅 حجز موعد» لاختيار وقت آخر."
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +423,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         try:
             from src.calendar_int.google_calendar import get_calendar_client
 
-            slots = get_calendar_client().get_available_slots(
+            slots = await get_calendar_client().aget_available_slots(
                 days_ahead=7, max_slots=8, calendar_id=st.extra.get("calendar_id")
             )
         except Exception:  # noqa: BLE001
@@ -410,7 +464,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             from src.calendar_int.google_calendar import get_calendar_client
 
             slot_dt = _dt.fromisoformat(st2.slot_start)
-            if not get_calendar_client().is_slot_available(
+            if not await get_calendar_client().ais_slot_available(
                 slot_dt, calendar_id=st2.extra.get("calendar_id")
             ):
                 await q.message.reply_text(
@@ -437,6 +491,17 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     elif data.startswith("confirm_no:"):
         reset_state(tg_id)
         await q.message.reply_text("تم الإلغاء. اضغط «📅 حجز موعد» للبداية من جديد.", reply_markup=MAIN_REPLY_KB)
+
+    # --- response to a secretary counter-offer ---
+    elif data.startswith("co_accept:"):
+        booking_id = data.split(":", 1)[1]
+        ok, msg = await respond_to_counter(booking_id, tg_id, accept=True)
+        await q.message.reply_text(msg, reply_markup=MAIN_REPLY_KB)
+
+    elif data.startswith("co_decline:"):
+        booking_id = data.split(":", 1)[1]
+        ok, msg = await respond_to_counter(booking_id, tg_id, accept=False)
+        await q.message.reply_text(msg, reply_markup=MAIN_REPLY_KB)
 
 
 # ---------------------------------------------------------------------------
@@ -517,6 +582,17 @@ async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None
         return
 
     # ---- free chat via agent (with contextual options) ----
+    # Rate limit + cost cap are enforced HERE, not just declared in config.
+    if not get_budget().allow_turn(tg_id):
+        await update.effective_message.reply_text(
+            "وصلت للحد الأقصى من الرسائل دلوقتي ⏳ — استنى دقيقة أو اتصل بالعيادة مباشرة."
+        )
+        return
+    if get_budget().spent_today_usd() >= get_settings().max_cost_usd_per_day:
+        await update.effective_message.reply_text(
+            "خدمة الردود الآلية متوقفة مؤقتًا (تجاوزت الميزانية اليومية). اتصل بالعيادة مباشرة."
+        )
+        return
     agent = get_agent()
     from sqlalchemy import select
 
@@ -542,6 +618,8 @@ async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None
     result = await agent.run(
         AgentTurn(messages=history, client_name=update.effective_user.first_name or "")
     )
+    get_budget().record_turn(tg_id, result.cost_usd)
+    get_budget().prune()
     await update.effective_message.reply_text(result.reply, reply_markup=contextual_keyboard(result.reply))
     await save_message(tg_id, "assistant", result.reply)
     log.info(

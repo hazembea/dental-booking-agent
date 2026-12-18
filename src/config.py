@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     google_service_account_file: str = "./secrets/google-sa.json"
     google_calendar_id_clinic: str = ""
     google_calendar_id_manager: str = ""
+    calendar_timeout_s: int = 15
     timezone: str = "Africa/Cairo"
 
     # SendGrid

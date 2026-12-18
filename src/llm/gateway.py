@@ -95,6 +95,7 @@ class ModelGateway:
         primary = model or self.s.llm_model
         last_err: LLMError | None = None
 
+        attempt_no = 0
         for attempt_model in [primary, self.s.llm_fallback_model]:
             try:
                 return await self._call_once(
@@ -105,13 +106,16 @@ class ModelGateway:
                 if not e.retryable:
                     log.error("llm_nonretryable", code=e.code, request_id=rid)
                     raise
+                attempt_no += 1
                 log.warning(
                     "llm_retry_fallback",
                     model=attempt_model,
                     code=e.code,
+                    attempt=attempt_no,
                     request_id=rid,
                 )
-                await asyncio.sleep(min(2**last_err_retries(e) + random.random(), 8))  # noqa: S311 jitter
+                # capped exponential backoff with jitter — budgeted, never unbounded
+                await asyncio.sleep(min(2**attempt_no + random.random(), 8))  # noqa: S311 jitter
 
         raise last_err or LLMError("llm_failed", "All model attempts failed", retryable=False)
 
@@ -166,6 +170,14 @@ class ModelGateway:
                 ) from e
             except json.JSONDecodeError as e:
                 raise LLMError("llm_bad_json", "Provider returned invalid JSON", retryable=False) from e
+        else:
+            # Retry budget exhausted (e.g. sustained 429) — typed error, never UnboundLocalError.
+            raise LLMError(
+                "llm_rate_limited",
+                "Model rate limit reached",
+                retryable=True,
+                hint="Wait a minute or switch to the fallback model",
+            ) from None
 
         choice = data["choices"][0]
         usage = data.get("usage", {})
@@ -189,7 +201,8 @@ class ModelGateway:
 
 
 def last_err_retries(e: LLMError) -> int:
-    return 1  # simple backoff counter between primary/fallback switches
+    """Retry attempt number carried by the error (0 if not set)."""
+    return getattr(e, "attempts", 1)
 
 
 # Module-level singleton — import and use, never re-instantiate per request.

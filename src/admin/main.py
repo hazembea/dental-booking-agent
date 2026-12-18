@@ -6,8 +6,9 @@ Phase 2 adds: Magic Link auth, approve/reject/counter-offer, SSE, Telegram chat.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from html import escape
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
@@ -41,8 +42,13 @@ async def readyz() -> dict:
         async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "ready", "db": "ok"}
-    except Exception as e:  # noqa: BLE001
-        return {"status": "degraded", "db": str(e)[:100]}
+    except Exception:  # noqa: BLE001
+        # degraded must be visible to orchestrators, not silently HTTP 200
+        return Response(
+            content='{"status":"degraded","db":"unavailable"}',
+            status_code=503,
+            media_type="application/json",
+        )
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -57,14 +63,15 @@ async def dashboard(request: Request, session=Depends(get_session)):
 
     rows_html = ""
     for b in rows:
+        # every client-controlled value is escaped: stored XSS must not be possible
         rows_html += f"""
         <tr>
-          <td>{b.id}</td>
-          <td>{b.client_name or '—'}</td>
-          <td>{docs.get(b.doctor_id, b.doctor_id)}</td>
-          <td>{svcs.get(b.service_id, b.service_id)}</td>
-          <td>{b.slot_start.strftime('%Y-%m-%d %H:%M')}</td>
-          <td><span class="badge badge-{b.status.value}">{b.status.value}</span></td>
+          <td>{escape(b.id)}</td>
+          <td>{escape(b.client_name or '—')}</td>
+          <td>{escape(str(docs.get(b.doctor_id, b.doctor_id)))}</td>
+          <td>{escape(str(svcs.get(b.service_id, b.service_id)))}</td>
+          <td>{escape(b.slot_start.strftime('%Y-%m-%d %H:%M'))}</td>
+          <td><span class="badge badge-{escape(b.status.value)}">{escape(b.status.value)}</span></td>
         </tr>"""
 
     return f"""<!DOCTYPE html>

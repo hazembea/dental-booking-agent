@@ -9,11 +9,13 @@ Doctors without an assigned calendar fall back to the clinic calendar
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httplib2
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
@@ -52,7 +54,14 @@ class GoogleCalendarClient:
             creds = service_account.Credentials.from_service_account_file(
                 str(sa_path), scopes=SCOPES
             )
-            self._service = build("calendar", "v3", credentials=creds, cache_discovery=False)
+            self._service = build(
+                "calendar",
+                "v3",
+                credentials=creds,
+                cache_discovery=False,
+                # hard HTTP timeout: a hung Google call must never block the bot
+                http=httplib2.Http(timeout=self.s.calendar_timeout_s),
+            )
         return self._service
 
     def _tz(self) -> ZoneInfo:
@@ -170,6 +179,36 @@ class GoogleCalendarClient:
     def delete_event(self, event_id: str, calendar_id: str | None = None) -> None:
         cal = self.resolve_calendar(calendar_id)
         self._svc().events().delete(calendarId=cal, eventId=event_id).execute()
+
+    # ------------------------------------------------------------------
+    # Async wrappers — the blocking googleapiclient calls run in a worker
+    # thread so one slow Google response never freezes the whole bot.
+    # ------------------------------------------------------------------
+
+    async def aget_available_slots(
+        self, days_ahead: int = 7, max_slots: int = 12, calendar_id: str | None = None
+    ) -> list[Slot]:
+        return await asyncio.to_thread(
+            self.get_available_slots, days_ahead, max_slots, calendar_id
+        )
+
+    async def ais_slot_available(self, start: datetime, calendar_id: str | None = None) -> bool:
+        return await asyncio.to_thread(self.is_slot_available, start, calendar_id)
+
+    async def acreate_event(
+        self,
+        summary: str,
+        description: str,
+        start: datetime,
+        duration_min: int,
+        calendar_id: str | None = None,
+    ) -> str:
+        return await asyncio.to_thread(
+            self.create_event, summary, description, start, duration_min, calendar_id
+        )
+
+    async def adelete_event(self, event_id: str, calendar_id: str | None = None) -> None:
+        return await asyncio.to_thread(self.delete_event, event_id, calendar_id)
 
 
 _client: GoogleCalendarClient | None = None

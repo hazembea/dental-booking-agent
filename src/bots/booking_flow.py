@@ -1,14 +1,16 @@
 """Booking state machine for the client Telegram bot.
 
-Stages: idle → choose_service → choose_doctor → choose_slot → ask_name
-        → ask_email → ask_phone → confirm → booked
+Stages: idle -> choose_service -> choose_doctor -> choose_slot -> ask_name
+        -> ask_email -> ask_phone -> confirm -> booked
 Each transition validates; user can /cancel at any point.
 State is per-telegram-user, held in memory (bot process) + mirrored in DB chat log.
+Finished/idle states are pruned after a TTL so memory stays bounded.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -32,22 +34,47 @@ class BookingState:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+_STATE_TTL_MINUTES = 480  # 8h: an abandoned booking flow must not linger forever
 _states: dict[int, BookingState] = {}
+_timestamps: dict[int, datetime] = {}
+
+
+def prune_expired(now: datetime | None = None) -> int:
+    """Drop finished/idle states older than the TTL. Returns how many were removed."""
+    cutoff = now or datetime.now()
+    expired: list[int] = []
+    for tg_id, seen in _timestamps.items():
+        st = _states.get(tg_id)
+        if st is None:
+            expired.append(tg_id)
+        elif st.stage in ("idle", "booked") and cutoff - seen > timedelta(minutes=_STATE_TTL_MINUTES):
+            expired.append(tg_id)
+    for tg_id in expired:
+        _states.pop(tg_id, None)
+        _timestamps.pop(tg_id, None)
+    return len(expired)
 
 
 def get_state(tg_id: int) -> BookingState:
     if tg_id not in _states:
         _states[tg_id] = BookingState()
+    _timestamps[tg_id] = datetime.now()
     return _states[tg_id]
 
 
 def reset_state(tg_id: int) -> BookingState:
     _states[tg_id] = BookingState()
+    _timestamps[tg_id] = datetime.now()
     return _states[tg_id]
 
 
 def drop_state(tg_id: int) -> None:
     _states.pop(tg_id, None)
+    _timestamps.pop(tg_id, None)
+
+
+def active_states() -> int:
+    return len(_states)
 
 
 # ---------------------------------------------------------------------------
@@ -58,22 +85,16 @@ def drop_state(tg_id: int) -> None:
 async def load_services() -> list[dict]:
     factory = get_session_factory()
     async with factory() as session:
-        rows = (
-            (await session.execute(select(Service).where(Service.is_active.is_(True))))
-            .scalars()
-            .all()
-        )
+        result = await session.execute(select(Service).where(Service.is_active.is_(True)))
+        rows = result.scalars().all()
         return [{"id": r.id, "name": r.name_ar, "price": r.base_price_egp} for r in rows]
 
 
 async def load_doctors() -> list[dict]:
     factory = get_session_factory()
     async with factory() as session:
-        rows = (
-            (await session.execute(select(Doctor).where(Doctor.is_active.is_(True))))
-            .scalars()
-            .all()
-        )
+        result = await session.execute(select(Doctor).where(Doctor.is_active.is_(True)))
+        rows = result.scalars().all()
         return [
             {
                 "id": r.id,

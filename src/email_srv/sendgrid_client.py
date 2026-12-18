@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import os
+from html import escape
 
 import structlog
 
 from src.config import get_settings
 
 log = structlog.get_logger()
+
+
+def _mask_email(email: str) -> str:
+    """Log a masked email, never the raw address (PDPL: minimal PII in logs)."""
+    local, _, domain = email.partition("@")
+    if not domain:
+        return "***"
+    return f"{local[:1]}***@{domain}"
 
 
 def _ensure_ssl_certs() -> None:
@@ -53,12 +62,12 @@ def send_confirmation(
             html_content=f"""
             <div dir="rtl" style="font-family:Segoe UI,Tahoma,sans-serif;max-width:560px;margin:auto;padding:24px;">
               <h2 style="color:#0e7490;">✅ تم تأكيد حجزك</h2>
-              <p>مرحبًا <b>{client_name}</b>،</p>
+              <p>مرحبًا <b>{escape(client_name)}</b>،</p>
               <p>تم تأكيد موعدك في عيادة الأسنان:</p>
               <table style="width:100%;border-collapse:collapse;margin:16px 0;">
-                <tr><td style="padding:8px;border:1px solid #e2e8f0;">🦷 الخدمة</td><td style="padding:8px;border:1px solid #e2e8f0;"><b>{service_name}</b></td></tr>
+                <tr><td style="padding:8px;border:1px solid #e2e8f0;">🦷 الخدمة</td><td style="padding:8px;border:1px solid #e2e8f0;"><b>{escape(service_name)}</b></td></tr>
                 <tr><td style="padding:8px;border:1px solid #e2e8f0;">🕐 الموعد</td><td style="padding:8px;border:1px solid #e2e8f0;"><b>{when}</b></td></tr>
-                <tr><td style="padding:8px;border:1px solid #e2e8f0;">🆔 رقم الحجز</td><td style="padding:8px;border:1px solid #e2e8f0;">{booking_id}</td></tr>
+                <tr><td style="padding:8px;border:1px solid #e2e8f0;">🆔 رقم الحجز</td><td style="padding:8px;border:1px solid #e2e8f0;">{escape(booking_id)}</td></tr>
               </table>
               <p>📍 العيادة: القاهرة الجديدة، التجمع الخامس</p>
               <p style="color:#64748b;font-size:13px;">لإلغاء أو تغيير الموعد، راسلنا عبر تليجرام.</p>
@@ -68,8 +77,8 @@ def send_confirmation(
         sg = SendGridAPIClient(s.sendgrid_api_key)
         resp = sg.send(message)
         ok = 200 <= resp.status_code < 300
-        log.info("email_sent", to=to_email, status=resp.status_code, booking=booking_id)
+        log.info("email_sent", to=_mask_email(to_email), status=resp.status_code, booking=booking_id)
         return ok, f"HTTP {resp.status_code}" if ok else f"SendGrid HTTP {resp.status_code}"
     except Exception as e:  # noqa: BLE001 — typed failure, never raise to caller
-        log.error("email_failed", to=to_email, error=str(e)[:150])
+        log.error("email_failed", to=_mask_email(to_email), error=str(e)[:150])
         return False, str(e)[:150]

@@ -76,6 +76,7 @@ See `SPEC.md` for the component diagram and locked decisions.
 - Prices are fake placeholders by design; FAQ search is token-based, not vector RAG.
 - Dr Ahmed still uses the clinic calendar fallback.
 - Oracle Cloud Always Free deployment not performed.
+- Docker image build / `docker compose up` not verified in this session (Docker engine was stopped); Dockerfile has a pinned base digest, non-root user and `HEALTHCHECK`, but the image itself was not built.
 
 ## License
 

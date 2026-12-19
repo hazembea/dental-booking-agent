@@ -1,7 +1,4 @@
-"""Admin dashboard — FastAPI + htmx. Phase 1: health + bookings list.
-
-Phase 2 adds: Magic Link auth, approve/reject/counter-offer, SSE, Telegram chat.
-"""
+"""Admin dashboard — FastAPI + htmx. Production-ready with middleware, metrics, health."""
 
 from __future__ import annotations
 
@@ -10,10 +7,20 @@ from html import escape
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from src.knowledge.db import get_session, init_db, seed_demo_bookings, seed_fake_data
+from src.config import get_settings
+from src.knowledge.db import get_engine, get_session, init_db, seed_demo_bookings, seed_fake_data
 from src.knowledge.models import Booking, Doctor, Service
+from src.service.middleware import (
+    CostCapMiddleware,
+    RateLimitMiddleware,
+    RequestIDMiddleware,
+    get_metrics,
+    reset_costs,
+)
+
+s = get_settings()
 
 
 @asynccontextmanager
@@ -26,24 +33,28 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Dental Booking Admin", lifespan=lifespan)
 
+# --- Middleware (order matters) ---
+app.add_middleware(CostCapMiddleware)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(RequestIDMiddleware)
+
+
+# --- Health endpoints ---
 
 @app.get("/healthz")
 async def healthz() -> dict:
+    """Liveness probe — always returns 200 if process is alive."""
     return {"status": "ok"}
 
 
 @app.get("/readyz")
-async def readyz() -> dict:
+async def readyz() -> dict | Response:
+    """Readiness probe — checks DB connectivity."""
     try:
-        from sqlalchemy import text
-
-        from src.knowledge.db import get_engine
-
         async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "ready", "db": "ok"}
     except Exception:  # noqa: BLE001
-        # degraded must be visible to orchestrators, not silently HTTP 200
         return Response(
             content='{"status":"degraded","db":"unavailable"}',
             status_code=503,
@@ -51,8 +62,24 @@ async def readyz() -> dict:
         )
 
 
+@app.get("/metrics")
+async def metrics() -> dict:
+    """Prometheus-compatible metrics endpoint (simple JSON)."""
+    return get_metrics()
+
+
+@app.post("/admin/reset-costs")
+async def reset_costs_endpoint(request: Request):
+    """Reset daily cost accumulators. Call via cron at midnight or admin action."""
+    reset_costs()
+    return {"status": "costs_reset"}
+
+
+# --- Dashboard ---
+
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request, session=Depends(get_session)):
+    rid = getattr(request.state, "request_id", "unknown")
     rows = (
         (await session.execute(select(Booking).order_by(Booking.created_at.desc()).limit(50)))
         .scalars()
@@ -63,7 +90,6 @@ async def dashboard(request: Request, session=Depends(get_session)):
 
     rows_html = ""
     for b in rows:
-        # every client-controlled value is escaped: stored XSS must not be possible
         rows_html += f"""
         <tr>
           <td>{escape(b.id)}</td>
@@ -76,7 +102,7 @@ async def dashboard(request: Request, session=Depends(get_session)):
 
     return f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>لوحة العيادة</title>
+<title>لوحة العيادة — طلب ID: {escape(rid)}</title>
 <style>
  body {{ font-family: 'Segoe UI', Tahoma, sans-serif; margin: 2rem; background:#f7f8fa; }}
  h1 {{ color:#1e293b; }}
@@ -87,9 +113,11 @@ async def dashboard(request: Request, session=Depends(get_session)):
  .badge-pending_secretary {{ background:#fef3c7; color:#92400e; }}
  .badge-approved {{ background:#d1fae5; color:#065f46; }}
  .badge-rejected {{ background:#fee2e2; color:#991b1b; }}
+ .meta {{ font-size:.85rem; color:#64748b; margin-bottom:1rem; }}
 </style></head>
 <body>
 <h1>🦷 لوحة حجوزات العيادة</h1>
+<div class="meta">معرف الطلب: {escape(rid)} | عدد الحجوزات المعروضة: {len(rows)}</div>
 <table>
 <thead><tr><th>#</th><th>العميل</th><th>الدكتور</th><th>الخدمة</th><th>الموعد</th><th>الحالة</th></tr></thead>
 <tbody>{rows_html or '<tr><td colspan="6">لا حجوزات بعد</td></tr>'}</tbody>

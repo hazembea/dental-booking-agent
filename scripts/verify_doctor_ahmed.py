@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from sqlalchemy import select, text
-from src.knowledge.db import get_session_factory
-from src.knowledge.models import Doctor, Booking
-from src.config import get_settings
+from sqlalchemy import select
+
 from src.calendar_int.google_calendar import get_calendar_client
+from src.knowledge.db import get_session_factory
+from src.knowledge.models import Booking, Doctor
 
 
 async def main() -> int:
@@ -18,7 +18,6 @@ async def main() -> int:
     except Exception:
         pass
 
-    s = get_settings()
     svc = get_calendar_client()._svc()
 
     factory = get_session_factory()

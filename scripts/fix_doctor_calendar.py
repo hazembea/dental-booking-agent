@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from src.calendar_int.google_calendar import get_calendar_client
 from src.knowledge.db import get_session_factory
-from src.knowledge.models import Doctor, Booking
+from src.knowledge.models import Booking, Doctor
 
 
 async def main() -> int:

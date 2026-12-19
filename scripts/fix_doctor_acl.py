@@ -6,9 +6,10 @@ import asyncio
 import sys
 
 from sqlalchemy import select
+
+from src.calendar_int.google_calendar import get_calendar_client
 from src.knowledge.db import get_session_factory
 from src.knowledge.models import Doctor
-from src.calendar_int.google_calendar import get_calendar_client
 
 
 async def main() -> int:

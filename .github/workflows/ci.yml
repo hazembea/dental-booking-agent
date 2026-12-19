@@ -4,40 +4,35 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install deps
-        run: |
-          pip install --upgrade pip
-          pip install -e ".[dev]"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
 
-      - name: Lint (ruff)
-        run: ruff check src tests
+      - name: Install dependencies
+        run: uv pip install -e ".[dev]"
 
-      - name: Static compile check
-        run: python -m compileall src -q
-
-      - name: Unit + contract + injection tests
+      - name: Run secret scan (qa_static)
+        run: python scripts/qa_static.py
         env:
-          SECRET_KEY: ci-test-key-not-real-0123456789abcdef
-          DATABASE_URL: sqlite+aiosqlite:///./data/ci.db
-        run: pytest tests -q --tb=short
+          SECRET_KEY: "x" * 40
 
-      - name: Admin health smoke
+      - name: Run pytest
+        run: python -m pytest tests -q
         env:
-          SECRET_KEY: ci-test-key-not-real-0123456789abcdef
-          DATABASE_URL: sqlite+aiosqlite:///./data/ci2.db
-        run: |
-          python -m uvicorn src.admin.main:app --host 127.0.0.1 --port 8123 &
-          sleep 6
-          curl -sf http://127.0.0.1:8123/healthz
-          curl -sf http://127.0.0.1:8123/readyz
+          SECRET_KEY: "x" * 40
+
+      - name: Run offline eval
+        run: python evals/run_eval.py

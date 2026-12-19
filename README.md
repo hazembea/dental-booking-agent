@@ -4,10 +4,13 @@ Arabic-first dental appointment agent for a Cairo clinic: Telegram client bot,
 secretary Telegram bot, per-doctor Google Calendars + a manager calendar,
 SendGrid confirmations, and a FastAPI/htmx admin dashboard.
 
-> **Status: demo / MVP-candidate.** Core flows are verified end-to-end with real
-> Telegram, Google Calendar and SendGrid accounts. **Not production-ready**: the
-> dashboard has no authentication, there are no per-user rate limits or cost
-> caps, and Oracle Cloud deployment is not done. See `SPEC.md` §8.
+> **Status: Demo / MVP-candidate.** Core flows verified end-to-end with real
+> Telegram, Google Calendar and SendGrid integrations. **Not production-ready**:
+> dashboard has no authentication, no per-user rate limits or cost caps enforced
+> at the UI layer, and Oracle Cloud deployment not done. See `SPEC.md` §8.
+>
+> ⚠️ **This repository contains no secrets.** `.env`, `secrets/` and `data/*.db`
+> are git-ignored. Fill `.env` from `.env.example` before running.
 
 ## What is verified working
 

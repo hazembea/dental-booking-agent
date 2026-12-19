@@ -1,0 +1,125 @@
+# Production Docker Compose with HTTPS (Let's Encrypt)
+# Usage:
+#   1. Edit .env.prod with your domain and tokens
+#   2. docker compose -f docker-compose.prof.yml up -d
+#
+# Free stack: Nginx + Certbot (SSL) + Postgres + Redis + App + Bots
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clinic
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_DB: clinic
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    secrets:
+      - db_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    command: uvicorn src.admin.main:app --host 0.0.0.0 --port 8000
+    env_file: .env.prod
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://clinic:${DB_PASSWORD}@db:5432/clinic
+    secrets:
+      - db_password
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import httpx; httpx.get('http://localhost:8000/healthz').raise_for_status()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  client-bot:
+    build: .
+    restart: unless-stopped
+    command: python -m src.bots.client_bot
+    env_file: .env.prod
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://clinic:${DB_PASSWORD}@db:5432/clinic
+    secrets:
+      - db_password
+    depends_on:
+      db:
+        condition: service_healthy
+
+  secretary-bot:
+    build: .
+    restart: unless-stopped
+    command: python -m src.bots.secretary_bot
+    env_file: .env.prod
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://clinic:${DB_PASSWORD}@db:5432/clinic
+    secrets:
+      - db_password
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Telegram webhook receivers (optional, if using webhooks instead of polling)
+  webhook-receiver:
+    image: python:3.12-slim
+    restart: unless-stopped
+    volumes:
+      - ./src:/app/src
+      - ./webhook_receiver.py:/app/webhook_receiver.py
+    working_dir: /app
+    command: python webhook_receiver.py
+    env_file: .env.prod
+    depends_on:
+      - app
+
+  # Nginx reverse proxy + SSL termination
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/ssl.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - app
+
+  # Certbot for Let's Encrypt SSL (runs to obtain/renew certificates)
+  certbot:
+    image: certbot/certbot
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done;'"
+
+volumes:
+  pgdata:
+  redisdata:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt

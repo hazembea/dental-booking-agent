@@ -1,4 +1,4 @@
-# Secrets
+﻿# Secrets
 .env
 secrets/
 *.key
@@ -27,3 +27,7 @@ data/*.sqlite*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated eval results (keep baseline.json only)
+evals/results/eval_*.json
+evals/results/latest.json

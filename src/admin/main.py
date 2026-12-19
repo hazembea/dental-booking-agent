@@ -5,8 +5,8 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from html import escape
 
-from fastapi import Depends, FastAPI, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select, text
 
 from src.config import get_settings
@@ -48,17 +48,16 @@ async def healthz() -> dict:
 
 
 @app.get("/readyz")
-async def readyz() -> dict | Response:
-    """Readiness probe — checks DB connectivity."""
+async def readyz():
+    """Readiness probe — checks DB connectivity. Returns 200 if ready, 503 if not."""
     try:
         async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
-        return {"status": "ready", "db": "ok"}
+        return JSONResponse({"status": "ready", "db": "ok"})
     except Exception:  # noqa: BLE001
-        return Response(
-            content='{"status":"degraded","db":"unavailable"}',
+        return JSONResponse(
+            {"status": "degraded", "db": "unavailable"},
             status_code=503,
-            media_type="application/json",
         )
 
 

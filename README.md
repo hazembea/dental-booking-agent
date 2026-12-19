@@ -1,97 +1,129 @@
-# Dental Booking Agent 🦷
+<div align="center">
 
-Arabic-first dental appointment agent for a Cairo clinic: Telegram client bot,
-secretary Telegram bot, per-doctor Google Calendars + a manager calendar,
-SendGrid confirmations, and a FastAPI/htmx admin dashboard.
+# 🦷 Dental Booking Agent
 
-> **Status: MVP — Production Candidate.**
->
-> Core flows verified end-to-end with real Telegram, Google Calendar and SendGrid integrations.
-> Production-readiness items added: CI/CD pipeline, rate limiting, cost caps, structured logging,
-> request IDs, metrics endpoint, rollback plan, security policy.
->
-> ⚠️ **This repository contains no secrets.** `.env`, `secrets/` and `data/*.db`
-> are git-ignored. Fill `.env` from `.env.example` before running.
+**Arabic-first AI agent for a Cairo dental clinic — Telegram client & secretary bots, per-doctor Google Calendars, SendGrid emails, FastAPI admin dashboard.**
 
-See `PRODUCTION_READINESS.md` for the full checklist of what is done vs. what remains
-for full production deployment.
+[![CI](https://github.com/hazembea/dental-booking-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/hazembea/dental-booking-agent/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-69%20passing-brightgreen)](https://github.com/hazembea/dental-booking-agent/actions/workflows/ci.yml)
+[![Eval](https://img.shields.io/badge/eval-23%2F23-brightgreen)](https://github.com/hazembea/dental-booking-agent/blob/main/evals/cases.jsonl)
+[![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/hazembea/dental-booking-agent/blob/main/LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12-blue)](https://github.com/hazembea/dental-booking-agent)
 
-## What is verified working
+</div>
 
-| Area | Evidence |
-|------|----------|
-| ReAct agent loop | max steps/tokens, repeated-call guard, typed errors, token+cost accounting |
-| Arabic knowledge | 3 doctors, 6 services, 7 FAQs with Arabic token/synonym matching |
-| Client Telegram bot | persistent reply keyboard, inline options, guided 5-step booking |
-| Secretary Telegram bot | approve / reject / counter-offer; creates doctor event + manager copy + email |
-| Google Calendar | per-doctor calendars created by service account, manager calendar, isolation test passes |
-| SendGrid | confirmation email HTTP 202 on approval |
-| Tests | `69 passed` — unit (fake LLM), contract, integration, injection, QA-fix regressions |
-| Evals | 30 cases; offline 23/23 (live cases require model + calendar credentials) |
-| QA gate | 0 blockers / 0 majors on clean checkout |
-| CI/CD | GitHub Actions: lint → type → test → eval → docker build |
-| Rate limiting | 60 req/min, 1000 req/hour per IP (`RateLimitMiddleware`) |
-| Cost caps | Daily cost cap per session (`CostCapMiddleware`, 402 if exceeded) |
-| Observability | `x-request-id` on every request, `/metrics` JSON endpoint |
-| Health checks | `/healthz` (liveness), `/readyz` (readiness + DB) |
-| Rollback plan | Documented in `ROLLBACK.md` |
-| Security policy | Documented in `SECURITY.md` |
+---
 
-## Quickstart (Windows, everything on E:)
+## ✨ What it does
 
-```powershell
-Set-Location "E:\Default Project\dental-booking-agent"
-uv venv .venv --python 3.12
-uv pip install -p .venv\Scripts\python.exe -e ".[dev]"
-Copy-Item .env.example .env   # fill tokens/keys; never commit it
+A ReAct agent that lets patients book dental appointments through a Telegram bot.
+Arabic-first UX, with a secretary bot for clinic staff to approve, reject, or
+counter-offer. Bookings flow into the right doctor's Google Calendar (plus a
+manager calendar copy) and trigger a SendGrid confirmation email.
 
-# Tests + evals (offline, no secrets needed)
-.venv\Scripts\python.exe -m pytest tests -q
-.venv\Scripts\python.exe evals\run_eval.py
+### Flow
 
-# Admin dashboard
-.venv\Scripts\python.exe -m uvicorn src.admin.main:app --port 8000
+```
+Patient → Client Bot → 5-step guided flow (service → doctor → slot → details → confirm)
+                                        ↓
+                          Secretary Bot (approve / reject / counter-offer)
+                                        ↓
+              Google Calendar event on doctor + manager calendar
+                                        ↓
+                          SendGrid confirmation email
+```
+
+## 🚀 Quickstart
+
+```bash
+# 1. Clone
+git clone https://github.com/hazembea/dental-booking-agent.git
+cd dental-booking-agent
+
+# 2. Install (Python 3.12+)
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+
+# 3. Configure
+cp .env.example .env
+# fill in tokens, calendar IDs, email keys — NEVER commit .env
+
+# 4. Run tests + evals (fully offline)
+.venv/bin/python -m pytest tests -q
+.venv/bin/python evals/run_eval.py
+
+# 5. Start the admin dashboard
+.venv/bin/python -m uvicorn src.admin.main:app --port 8000
 # http://localhost:8000  ·  /healthz  ·  /readyz  ·  /metrics
 
-# Telegram bots
-powershell -ExecutionPolicy Bypass -File scripts\start_bots.ps1 -Restart
+# 6. Start the bots
+.venv/bin/python -m src.bots.client_bot
+.venv/bin/python -m src.bots.secretary_bot
 ```
 
-Full stack with Postgres + Redis: `docker compose up --build`.
+With Docker: `docker compose up --build`
 
-Load test (k6, free):
-```powershell
-k6 run scripts/k6_load_test.js
+## ✅ Status
+
+| Layer | State |
+|---|---|
+| ReAct agent loop | ✅ max steps/tokens, repeated-call guard, typed errors |
+| Arabic knowledge | ✅ 3 doctors · 6 services · 7 FAQs |
+| Client Telegram bot | ✅ persistent keyboard + guided booking |
+| Secretary Telegram bot | ✅ approve / reject / counter-offer |
+| Google Calendar | ✅ per-doctor + manager calendars |
+| SendGrid email | ✅ confirmation on approval |
+| Tests | ✅ 69/69 passing |
+| Evals | ✅ 23/23 offline (100%) |
+| CI/CD | ✅ GitHub Actions |
+| Docker | ✅ pinned image, non-root, healthcheck |
+
+**Honest limitations:**
+- Dashboard admin auth (Magic Link / JWT) is not implemented yet — do not expose publicly.
+- Per-user production rate limits are in middleware; no admin-facing kill switch yet.
+- No independent security review has been performed yet.
+- See `PRODUCTION_READINESS.md` for the full checklist.
+
+## 🏗️ Architecture
+
+```
+src/
+├── agent/        ReAct loop (core.py) + Arabic prompt (prompts/) + tools/
+├── bots/         Telegram client & secretary bots + budget guard (budget.py)
+├── calendar_int/ Google Calendar integration (service account)
+├── knowledge/    SQLite (sync) → SQLAlchemy knowledge base + models
+├── llm/          Gateway: retries, fallback, token/cost accounting
+├── admin/        FastAPI admin dashboard (htmx)
+├── email_srv/    SendGrid client
+├── service/      Middleware: request IDs · rate limits · cost caps
+└── config.py     pydantic-settings (validated at startup)
 ```
 
-## Calendar setup (important)
+## 🧪 Testing & evals
 
-Sharing a secondary calendar with a service account through the Google UI does
-**not** reliably grant Calendar API access. Create calendars with the service
-account instead:
-
-```powershell
-.venv\Scripts\python.exe scripts\provision_calendars.py --share-owner
-# then set doctor calendar IDs in .env or via scripts/set_doctor_calendar.py
-.venv\Scripts\python.exe scripts\check_calendar_access.py
+```bash
+.venv/bin/python -m pytest tests -q
+.venv/bin/python evals/run_eval.py          # offline (23 cases)
+.venv/bin/python evals/run_eval.py --live   # + live LLM + calendar (30 cases)
 ```
 
-## Production deployment (free)
+## 📁 Project structure
 
-1. Push to GitHub (secrets in `.env` are ignored).
-2. Add `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to GitHub Secrets.
-3. CI will lint, type-check, test, run evals, and build/push the Docker image.
-4. Deploy `docker compose up -d` on your server.
-5. Verify: `curl https://your-server/healthz && curl https://your-server/readyz`
+```
+.github/workflows/   CI — lint · type · test · eval · docker build
+src/                 Application code
+tests/               Unit, integration, contract, injection tests
+evals/               Eval cases + results
+scripts/             Verification & provisioning helpers
+data/                SQLite databases (git-ignored)
+logs/                Bot logs (git-ignored)
+```
 
-## Honest limitations / next work
+## 🔒 Security
 
-- Dashboard admin authentication (Magic Link / JWT) not yet implemented. Do not expose publicly without it.
-- Per-user rate limits exist at middleware level; admin-facing kill switch UI not yet built.
-- No independent security review yet (run `ai-security` agent before public exposure).
-- Prices are fake placeholders by design.
-- Oracle Cloud Always Free deployment not performed.
+- No secrets in the repository (`.env`, `secrets/`, `data/*.db` are git-ignored).
+- See `SECURITY.md` for the security policy and disclosure process.
 
-## License
+## 📜 License
 
-Private project for clinic use.
+MIT — see [LICENSE](LICENSE).
